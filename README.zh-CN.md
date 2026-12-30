@@ -68,6 +68,8 @@
 
 ```text
 .
+├── .github/workflows/
+│   └── docker-publish.yml        # GitHub Actions 多架构自动构建（nightly 与 release 稳定版）
 ├── Dockerfile                    # 多阶段构建（Node 26 Alpine + Go 1.27 Alpine → Alpine 3.21 单容器）
 ├── .dockerignore
 ├── .gitignore
@@ -117,7 +119,32 @@
 
 仓库根目录提供了多阶段 [Dockerfile](Dockerfile)：自动编译前端静态资源（`node:26-alpine`，与开发环境一致）与纯 Go 静态二进制文件（`golang:1.27-alpine`，与开发环境一致，`CGO_ENABLED=0`），最终运行于轻量的 `alpine:3.21` 镜像（约 33 MB，非 root 用户 `swanote`，自带 `HEALTHCHECK`）。
 
-### 1. 构建镜像
+### 直接拉取 GHCR 预构建多架构镜像（`linux/amd64` & `linux/arm64`）
+
+由 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml) 自动构建推送：
+
+| 版本通道 | 触发条件 | 镜像标签 |
+| --- | --- | --- |
+| **稳定版（Stable）** | 发布 GitHub Release | `ghcr.io/imashen/swanote:latest`、`:stable`、`:vX.Y.Z`、`:X.Y` |
+| **每日版（Nightly）** | 推送到 `main` 分支 | `ghcr.io/imashen/swanote:nightly`、`:nightly-<short-sha>` |
+
+> 首次推送后，GitHub 默认将新的 GHCR 包设为 **Private**；请在仓库右侧 `Packages → swanote → Package settings` 中切换一次 **Public** 即可免登录拉取。
+
+```bash
+# 运行稳定版（支持 SITE_URL 自定义域名）
+docker run -d \
+  --name swanote \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -e SITE_URL=https://swanote.com \
+  -v swanote_data:/data \
+  ghcr.io/imashen/swanote:latest
+
+# 或使用 nightly 构建
+docker pull ghcr.io/imashen/swanote:nightly
+```
+
+### 1. 本地源码构建镜像
 
 ```bash
 docker build -t swanote:latest .

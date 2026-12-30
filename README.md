@@ -68,6 +68,8 @@ Integrated inside `SHARE CODE WORKSPACE`:
 
 ```text
 .
+├── .github/workflows/
+│   └── docker-publish.yml        # Automated GHCR multi-arch builds (nightly & release)
 ├── Dockerfile                    # Multi-stage build (Node 26 Alpine + Go 1.27 Alpine -> Alpine 3.21)
 ├── .dockerignore
 ├── .gitignore
@@ -117,7 +119,32 @@ Integrated inside `SHARE CODE WORKSPACE`:
 
 The multi-stage [Dockerfile](Dockerfile) compiles the React frontend (`node:26-alpine`) and the static pure-Go binary (`golang:1.27-alpine`, `CGO_ENABLED=0`) into a ~33 MB `alpine:3.21` image running as non-root user `swanote` with a built-in `HEALTHCHECK`.
 
-### Build
+### Pre-built GHCR Images (`linux/amd64` & `linux/arm64`)
+
+Automated by [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml):
+
+| Channel | Trigger | Tags |
+| --- | --- | --- |
+| **Stable** | Published GitHub Release | `ghcr.io/imashen/swanote:latest`, `:stable`, `:vX.Y.Z`, `:X.Y` |
+| **Nightly** | Push to `main` | `ghcr.io/imashen/swanote:nightly`, `:nightly-<short-sha>` |
+
+> First-time note: GitHub sets newly published GHCR packages to **Private** by default. Switch `Packages → swanote → Package settings` to **Public** once for anonymous pulls.
+
+```bash
+# Stable release (custom domain)
+docker run -d \
+  --name swanote \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -e SITE_URL=https://swanote.com \
+  -v swanote_data:/data \
+  ghcr.io/imashen/swanote:latest
+
+# Or follow nightly builds
+docker pull ghcr.io/imashen/swanote:nightly
+```
+
+### Build Locally from Source
 
 ```bash
 docker build -t swanote:latest .

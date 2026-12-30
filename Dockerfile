@@ -1,18 +1,21 @@
-# Stage 1: Build React + TypeScript frontend (matches dev Node 26)
-FROM node:26-alpine AS frontend-builder
+# Stage 1: Build React + TypeScript frontend natively on build host (matches dev Node 26)
+FROM --platform=$BUILDPLATFORM node:26-alpine AS frontend-builder
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
 RUN npm run build
 
-# Stage 2: Build pure-Go static binary (matches dev Go 1.27, no CGO required for modernc.org/sqlite)
-FROM golang:1.27-alpine AS backend-builder
+# Stage 2: Cross-compile pure-Go static binary (matches dev Go 1.27, no CGO required for modernc.org/sqlite)
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS backend-builder
+ARG TARGETOS
+ARG TARGETARCH
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
-RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/swanote-server ./cmd/server
+RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
+    go build -trimpath -ldflags="-s -w" -o /out/swanote-server ./cmd/server
 
 # Stage 3: Minimal Alpine runtime image
 FROM alpine:3.21
