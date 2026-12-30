@@ -11,10 +11,177 @@ Styled with the **Swanote · Folio Tide** brand palette (Paper `#F7F6EE` light /
 - **Backend**: Go `>= 1.24`, pure-Go SQLite (`modernc.org/sqlite`, zero CGO/GCC required), `gorilla/websocket`, `golang.org/x/crypto`
 - **Frontend**: React 19, TypeScript 5.7, Vite 6, `lucide-react`, `qrcode`
 
+## Screenshots
+
+### Share Code Workspace (Light · Paper)
+![Swanote Share Code workspace in Paper light mode](docs/screenshots/share-light.png)
+
+### Share Code Workspace (Dark · Night Tide · English)
+![Swanote Share Code workspace in Night Tide dark mode and English](docs/screenshots/share-dark-en.png)
+
+### LAN Direct Drop (WebRTC P2P Radar)
+![Swanote LAN Direct Drop showing live peer discovery radar](docs/screenshots/lan-drop.png)
+
 ## Inspiration & Credits
 
 - **[SnapDrop](https://github.com/SnapDrop/snapdrop)** — inspiration for automatic local device discovery and full-speed WebRTC P2P file transfers.
 - **[copied.online](https://copied.online/)** — inspiration for ephemeral share-code web clipboards.
+
+---
+
+## Release Channels (GHCR Multi-Arch Images)
+
+Pre-built images for **`linux/amd64`** and **`linux/arm64`** are published automatically to GitHub Container Registry via [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml):
+
+| Channel | Image | Trigger | Version Tags |
+| --- | --- | --- | --- |
+| **Stable** | `ghcr.io/imashen/swanote:latest` | Published GitHub Release or `v*` tag push | `:latest`, `:stable`, `:v1.0.0`, `:1.0` |
+| **Nightly** | `ghcr.io/imashen/swanote:nightly` | Every push to `main` | `:nightly`, `:nightly-<short-sha>` |
+
+- **Stable** (recommended for production): latest tagged release **`v1.0.0`** (`ghcr.io/imashen/swanote:latest` / `ghcr.io/imashen/swanote:v1.0.0`).
+- **Nightly** (tracks `main` continuously): `ghcr.io/imashen/swanote:nightly`.
+
+> First-time GHCR note: GitHub sets newly created packages to **Private** by default. Toggle `Packages → swanote → Package settings → Visibility` to **Public** once so anyone can pull without logging in.
+
+---
+
+## Deployment Guide
+
+### Option 1 — Docker Compose + Caddy Automatic HTTPS (Recommended)
+
+Best for deploying on a VPS with a custom domain (e.g. `swanote.com`). Caddy automatically obtains and renews Let's Encrypt TLS certificates while Swanote serves both the API/WebSocket and built React SPA from one ~33 MB Alpine container.
+
+**`Caddyfile`**
+```caddyfile
+swanote.com {
+  encode zstd gzip
+  reverse_proxy swanote:8080 {
+    header_up X-Forwarded-For {remote_host}
+  }
+}
+```
+
+**`docker-compose.yml`**
+```yaml
+services:
+  swanote:
+    # Stable release (recommended)
+    image: ghcr.io/imashen/swanote:latest
+    # To follow Nightly builds from main instead, use:
+    # image: ghcr.io/imashen/swanote:nightly
+    container_name: swanote
+    restart: unless-stopped
+    environment:
+      CLIPBOARD_ADDR: "0.0.0.0:8080"
+      CLIPBOARD_DATA_DIR: "/data"
+      CLIPBOARD_STATIC_DIR: "/app/static"
+      CLIPBOARD_TRUST_PROXY: "1"
+      SITE_URL: "https://swanote.com"
+    volumes:
+      - swanote_data:/data
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: swanote-caddy
+    restart: unless-stopped
+    depends_on:
+      swanote:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  swanote_data:
+  caddy_data:
+  caddy_config:
+```
+
+Start and update:
+```bash
+# Start services
+docker compose up -d
+
+# Update to the latest image later
+docker compose pull && docker compose up -d
+```
+
+---
+
+### Option 2 — Docker CLI Quick Start
+
+**Stable (Bridge Mode with custom domain)**
+```bash
+docker run -d \
+  --name swanote \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -e SITE_URL=https://swanote.com \
+  -v swanote_data:/data \
+  ghcr.io/imashen/swanote:latest
+```
+
+**Nightly (Latest `main` build)**
+```bash
+docker run -d \
+  --name swanote-nightly \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -v swanote_data:/data \
+  ghcr.io/imashen/swanote:nightly
+```
+
+**Linux Home / Office LAN Discovery (`--network host`)**
+```bash
+docker run -d \
+  --name swanote \
+  --restart unless-stopped \
+  --network host \
+  -e CLIPBOARD_ADDR=0.0.0.0:8080 \
+  -v swanote_data:/data \
+  ghcr.io/imashen/swanote:latest
+```
+
+> With `--network host`, `/api/network` detects the host machine's private LAN IPv4 address directly so QR codes automatically point phones on the same Wi-Fi to the right LAN URL.
+
+---
+
+### Option 3 — Build Docker Image Locally from Source
+
+The multi-stage [Dockerfile](Dockerfile) compiles the React frontend (`node:26-alpine`) and the static pure-Go binary (`golang:1.27-alpine`, `CGO_ENABLED=0`) into an `alpine:3.21` runtime image running as non-root user `swanote` with a built-in `HEALTHCHECK`.
+
+```bash
+git clone https://github.com/imashen/swanote.git
+cd swanote
+docker build -t swanote:local .
+docker run -d --name swanote -p 8080:8080 -v swanote_data:/data swanote:local
+```
+
+---
+
+### Option 4 — Standalone Binary + Built SPA (No Docker)
+
+```bash
+# 1. Build frontend SPA
+cd frontend && npm ci && npm run build && cd ..
+
+# 2. Build pure-Go backend binary (no CGO required)
+cd backend && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./bin/swanote-server ./cmd/server && cd ..
+
+# 3. Run single binary serving API, WebSocket & SPA
+CLIPBOARD_ADDR=0.0.0.0:8080 \
+CLIPBOARD_DATA_DIR=./backend/data \
+CLIPBOARD_STATIC_DIR=./frontend/dist \
+SITE_URL=https://swanote.com \
+./backend/bin/swanote-server
+```
 
 ---
 
@@ -69,7 +236,11 @@ Integrated inside `SHARE CODE WORKSPACE`:
 ```text
 .
 ├── .github/workflows/
-│   └── docker-publish.yml        # Automated GHCR multi-arch builds (nightly & release)
+│   └── docker-publish.yml        # Automated GHCR multi-arch builds (nightly & stable)
+├── docs/screenshots/
+│   ├── share-light.png
+│   ├── share-dark-en.png
+│   └── lan-drop.png
 ├── Dockerfile                    # Multi-stage build (Node 26 Alpine + Go 1.27 Alpine -> Alpine 3.21)
 ├── .dockerignore
 ├── .gitignore
@@ -115,124 +286,6 @@ Integrated inside `SHARE CODE WORKSPACE`:
 
 ---
 
-## Docker Deployment (Single Alpine Image)
-
-The multi-stage [Dockerfile](Dockerfile) compiles the React frontend (`node:26-alpine`) and the static pure-Go binary (`golang:1.27-alpine`, `CGO_ENABLED=0`) into a ~33 MB `alpine:3.21` image running as non-root user `swanote` with a built-in `HEALTHCHECK`.
-
-### Pre-built GHCR Images (`linux/amd64` & `linux/arm64`)
-
-Automated by [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml):
-
-| Channel | Trigger | Tags |
-| --- | --- | --- |
-| **Stable** | Published GitHub Release | `ghcr.io/imashen/swanote:latest`, `:stable`, `:vX.Y.Z`, `:X.Y` |
-| **Nightly** | Push to `main` | `ghcr.io/imashen/swanote:nightly`, `:nightly-<short-sha>` |
-
-> First-time note: GitHub sets newly published GHCR packages to **Private** by default. Switch `Packages → swanote → Package settings` to **Public** once for anonymous pulls.
-
-```bash
-# Stable release (custom domain)
-docker run -d \
-  --name swanote \
-  --restart unless-stopped \
-  -p 8080:8080 \
-  -e SITE_URL=https://swanote.com \
-  -v swanote_data:/data \
-  ghcr.io/imashen/swanote:latest
-
-# Or follow nightly builds
-docker pull ghcr.io/imashen/swanote:nightly
-```
-
-### Build Locally from Source
-
-```bash
-docker build -t swanote:latest .
-```
-
-### Run (Bridge Mode with Custom `SITE_URL`)
-
-```bash
-docker run -d \
-  --name swanote \
-  --restart unless-stopped \
-  -p 8080:8080 \
-  -e SITE_URL=https://swanote.com \
-  -v swanote_data:/data \
-  swanote:latest
-```
-
-### Run on Linux with LAN Discovery (`--network host`)
-
-```bash
-docker run -d \
-  --name swanote \
-  --restart unless-stopped \
-  --network host \
-  -e CLIPBOARD_ADDR=0.0.0.0:8080 \
-  -v swanote_data:/data \
-  swanote:latest
-```
-
-> With `--network host`, `/api/network` detects the host machine's private LAN IPv4 address directly so QR codes work automatically for phones on the same Wi-Fi.
-
-### HTTPS Reverse Proxy Example (Caddy)
-
-```caddyfile
-swanote.com {
-  encode zstd gzip
-  reverse_proxy swanote:8080 {
-    header_up X-Forwarded-For {remote_host}
-  }
-}
-```
-
-Set `CLIPBOARD_TRUST_PROXY=1` on the Swanote container when running behind Caddy/Nginx so rate limits and WebSocket LAN groups use each client's real IP.
-
----
-
-## Local Development & Migration
-
-### Requirements
-- **Go** `>= 1.24` (tested with `go1.27.5`, no CGO/GCC needed)
-- **Node.js** `>= 20` & **npm** (tested with `v26.14.0` / `11.21.3`)
-- No Python/image tools needed (animated logo GIFs are committed in `frontend/public/brand/`).
-
-### Start Dev Servers
-
-Terminal 1 — Backend (`127.0.0.1:8080`):
-```bash
-cd backend
-go run ./cmd/server
-```
-
-Terminal 2 — Frontend (`0.0.0.0:5173`, proxies `/api` & `/api/ws` to `127.0.0.1:8080`):
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-Open `http://localhost:5173/`. When testing across devices on the same LAN, open TCP port `5173` on the host firewall and visit `http://<LAN-IP>:5173`. (Plain HTTP LAN origins restrict automatic `navigator.clipboard` reads in browsers, while manual paste, share-code sync, and WebRTC P2P file transfers work normally.)
-
-### Migrating to Another Machine
-Exclude build outputs, dependencies, and runtime data:
-- `frontend/node_modules/`
-- `frontend/dist/`
-- `backend/bin/`
-- `backend/data/`
-
-```bash
-tar -czf swanote-dev.tar.gz \
-  --exclude='swanote/frontend/node_modules' \
-  --exclude='swanote/frontend/dist' \
-  --exclude='swanote/backend/bin' \
-  --exclude='swanote/backend/data' \
-  swanote
-```
-
----
-
 ## Environment Variables
 
 | Variable | Default | Description |
@@ -263,6 +316,38 @@ tar -czf swanote-dev.tar.gz \
 | `POST` | `/api/rooms/{code}/items/{itemId}/access` | Unlock/access protected or counted text item |
 | `GET` | `/api/rooms/{code}/items/{itemId}/download` | Download file attachment securely |
 | `DELETE` | `/api/rooms/{code}/items/{itemId}` | Delete a single item |
+
+---
+
+## Local Development & Migration
+
+### Requirements
+- **Go** `>= 1.24` (tested with `go1.27.5`, no CGO/GCC needed)
+- **Node.js** `>= 20` & **npm** (tested with `v26.14.0` / `11.21.3`)
+
+### Start Dev Servers
+
+Terminal 1 — Backend (`127.0.0.1:8080`):
+```bash
+cd backend && go run ./cmd/server
+```
+
+Terminal 2 — Frontend (`0.0.0.0:5173`, proxies `/api` & `/api/ws` to `127.0.0.1:8080`):
+```bash
+cd frontend && npm ci && npm run dev
+```
+
+Open `http://localhost:5173/`.
+
+### Migrating to Another Machine
+```bash
+tar -czf swanote-dev.tar.gz \
+  --exclude='swanote/frontend/node_modules' \
+  --exclude='swanote/frontend/dist' \
+  --exclude='swanote/backend/bin' \
+  --exclude='swanote/backend/data' \
+  swanote
+```
 
 ---
 

@@ -11,10 +11,177 @@
 - **后端依赖**：Go `>= 1.24`、纯 Go SQLite（`modernc.org/sqlite`，无需 CGO/GCC）、`gorilla/websocket`、`golang.org/x/crypto`
 - **前端依赖**：React 19、TypeScript 5.7、Vite 6、`lucide-react`、`qrcode`
 
+## 实拍截图
+
+### 分享码工作台（浅色 · Paper）
+![Swanote 浅色模式分享码工作台](docs/screenshots/share-light.png)
+
+### 分享码工作台（深色 · Night Tide · 英文）
+![Swanote 深色模式英文界面](docs/screenshots/share-dark-en.png)
+
+### 局域网直传（WebRTC P2P 雷达）
+![Swanote 局域网直传在线雷达](docs/screenshots/lan-drop.png)
+
 ## 灵感来源（Inspiration & Credits）
 
 - **[SnapDrop](https://github.com/SnapDrop/snapdrop)** — 局域网设备自动发现与 WebRTC P2P 文件满速直传的交互灵感来源。
 - **[copied.online](https://copied.online/)** — 基于临时分享码的跨设备网页剪切板灵感来源。
+
+---
+
+## 版本通道（GHCR 多架构镜像）
+
+由 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml) 自动构建并推送 **`linux/amd64`** 与 **`linux/arm64`** 双架构镜像至 GitHub Container Registry：
+
+| 版本通道 | 镜像地址 | 触发条件 | 镜像标签 |
+| --- | --- | --- | --- |
+| **正式版（Stable）** | `ghcr.io/imashen/swanote:latest` | 发布 GitHub Release 或推送 `v*` 标签 | `:latest`、`:stable`、`:v1.0.0`、`:1.0` |
+| **每日版（Nightly）** | `ghcr.io/imashen/swanote:nightly` | 每次推送到 `main` 分支 | `:nightly`、`:nightly-<short-sha>` |
+
+- **正式版（生产推荐）**：当前首个正式标签 **`v1.0.0`**（`ghcr.io/imashen/swanote:latest` / `ghcr.io/imashen/swanote:v1.0.0`）。
+- **Nightly 版（持续跟随 `main` 最新提交）**：`ghcr.io/imashen/swanote:nightly`。
+
+> 首次推送提示：GitHub 默认将新创建的 GHCR 包设为 **Private**；前往仓库右侧 `Packages → swanote → Package settings → Visibility` 切换一次 **Public** 即可免登录拉取。
+
+---
+
+## 部署方法
+
+### 方式一：Docker Compose + Caddy 自动 HTTPS（推荐域名部署）
+
+适合在 VPS 上绑定自定义域名（如 `swanote.com`）。Caddy 自动申请/续期 Let's Encrypt 证书，Swanote 单容器同时提供 API、WebSocket 与构建好的前端 SPA（约 33 MB）。
+
+**`Caddyfile`**
+```caddyfile
+swanote.com {
+  encode zstd gzip
+  reverse_proxy swanote:8080 {
+    header_up X-Forwarded-For {remote_host}
+  }
+}
+```
+
+**`docker-compose.yml`**
+```yaml
+services:
+  swanote:
+    # 正式版（推荐）
+    image: ghcr.io/imashen/swanote:latest
+    # 如需跟随 Nightly 开发版，可改为：
+    # image: ghcr.io/imashen/swanote:nightly
+    container_name: swanote
+    restart: unless-stopped
+    environment:
+      CLIPBOARD_ADDR: "0.0.0.0:8080"
+      CLIPBOARD_DATA_DIR: "/data"
+      CLIPBOARD_STATIC_DIR: "/app/static"
+      CLIPBOARD_TRUST_PROXY: "1"
+      SITE_URL: "https://swanote.com"
+    volumes:
+      - swanote_data:/data
+    expose:
+      - "8080"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: swanote-caddy
+    restart: unless-stopped
+    depends_on:
+      swanote:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  swanote_data:
+  caddy_data:
+  caddy_config:
+```
+
+启动与更新：
+```bash
+# 启动服务
+docker compose up -d
+
+# 后续一键拉取新镜像更新
+docker compose pull && docker compose up -d
+```
+
+---
+
+### 方式二：Docker CLI 一键启动
+
+**正式版（桥接模式 + 自定义域名）**
+```bash
+docker run -d \
+  --name swanote \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -e SITE_URL=https://swanote.com \
+  -v swanote_data:/data \
+  ghcr.io/imashen/swanote:latest
+```
+
+**Nightly 版（跟随 `main` 最新构建）**
+```bash
+docker run -d \
+  --name swanote-nightly \
+  --restart unless-stopped \
+  -p 8080:8080 \
+  -v swanote_data:/data \
+  ghcr.io/imashen/swanote:nightly
+```
+
+**Linux 局域网 P2P 自动发现推荐（`--network host`）**
+```bash
+docker run -d \
+  --name swanote \
+  --restart unless-stopped \
+  --network host \
+  -e CLIPBOARD_ADDR=0.0.0.0:8080 \
+  -v swanote_data:/data \
+  ghcr.io/imashen/swanote:latest
+```
+
+> 使用 `--network host` 可让 `/api/network` 直接探测宿主机局域网 IP，使同 Wi-Fi 手机扫码自动跳转到正确的局域网地址。
+
+---
+
+### 方式三：本地源码构建 Docker 镜像
+
+仓库根目录提供多阶段 [Dockerfile](Dockerfile)（`node:26-alpine` + `golang:1.27-alpine` `CGO_ENABLED=0` → `alpine:3.21`），非 root 用户 `swanote` 运行，自带 `HEALTHCHECK`：
+
+```bash
+git clone https://github.com/imashen/swanote.git
+cd swanote
+docker build -t swanote:local .
+docker run -d --name swanote -p 8080:8080 -v swanote_data:/data swanote:local
+```
+
+---
+
+### 方式四：无 Docker 单二进制部署
+
+```bash
+# 1. 构建前端静态资源
+cd frontend && npm ci && npm run build && cd ..
+
+# 2. 编译纯 Go 后端二进制（无需 CGO）
+cd backend && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o ./bin/swanote-server ./cmd/server && cd ..
+
+# 3. 单进程同时托管 API、WebSocket 与前端 SPA
+CLIPBOARD_ADDR=0.0.0.0:8080 \
+CLIPBOARD_DATA_DIR=./backend/data \
+CLIPBOARD_STATIC_DIR=./frontend/dist \
+SITE_URL=https://swanote.com \
+./backend/bin/swanote-server
+```
 
 ---
 
@@ -69,7 +236,11 @@
 ```text
 .
 ├── .github/workflows/
-│   └── docker-publish.yml        # GitHub Actions 多架构自动构建（nightly 与 release 稳定版）
+│   └── docker-publish.yml        # GitHub Actions 多架构自动构建（nightly 与稳定版）
+├── docs/screenshots/
+│   ├── share-light.png
+│   ├── share-dark-en.png
+│   └── lan-drop.png
 ├── Dockerfile                    # 多阶段构建（Node 26 Alpine + Go 1.27 Alpine → Alpine 3.21 单容器）
 ├── .dockerignore
 ├── .gitignore
@@ -115,126 +286,6 @@
 
 ---
 
-## Docker 部署（Alpine 单镜像）
-
-仓库根目录提供了多阶段 [Dockerfile](Dockerfile)：自动编译前端静态资源（`node:26-alpine`，与开发环境一致）与纯 Go 静态二进制文件（`golang:1.27-alpine`，与开发环境一致，`CGO_ENABLED=0`），最终运行于轻量的 `alpine:3.21` 镜像（约 33 MB，非 root 用户 `swanote`，自带 `HEALTHCHECK`）。
-
-### 直接拉取 GHCR 预构建多架构镜像（`linux/amd64` & `linux/arm64`）
-
-由 [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml) 自动构建推送：
-
-| 版本通道 | 触发条件 | 镜像标签 |
-| --- | --- | --- |
-| **稳定版（Stable）** | 发布 GitHub Release | `ghcr.io/imashen/swanote:latest`、`:stable`、`:vX.Y.Z`、`:X.Y` |
-| **每日版（Nightly）** | 推送到 `main` 分支 | `ghcr.io/imashen/swanote:nightly`、`:nightly-<short-sha>` |
-
-> 首次推送后，GitHub 默认将新的 GHCR 包设为 **Private**；请在仓库右侧 `Packages → swanote → Package settings` 中切换一次 **Public** 即可免登录拉取。
-
-```bash
-# 运行稳定版（支持 SITE_URL 自定义域名）
-docker run -d \
-  --name swanote \
-  --restart unless-stopped \
-  -p 8080:8080 \
-  -e SITE_URL=https://swanote.com \
-  -v swanote_data:/data \
-  ghcr.io/imashen/swanote:latest
-
-# 或使用 nightly 构建
-docker pull ghcr.io/imashen/swanote:nightly
-```
-
-### 1. 本地源码构建镜像
-
-```bash
-docker build -t swanote:latest .
-```
-
-### 2. 启动容器
-
-**标准桥接模式（单机 / 反向代理部署，支持 `SITE_URL` 自定义域名）：**
-
-```bash
-docker run -d \
-  --name swanote \
-  --restart unless-stopped \
-  -p 8080:8080 \
-  -e SITE_URL=https://swanote.com \
-  -v swanote_data:/data \
-  swanote:latest
-```
-
-**Linux 局域网 P2P 自动发现推荐（`--network host`）：**
-
-```bash
-docker run -d \
-  --name swanote \
-  --restart unless-stopped \
-  --network host \
-  -e CLIPBOARD_ADDR=0.0.0.0:8080 \
-  -v swanote_data:/data \
-  swanote:latest
-```
-
-> 使用 `--network host` 可让 `/api/network` 直接探测宿主机局域网 IP，使同 Wi-Fi 手机扫码自动跳转到正确的局域网地址。
-
-### 3. Caddy 反向代理自动 HTTPS 示例
-
-```caddyfile
-swanote.com {
-  encode zstd gzip
-  reverse_proxy swanote:8080 {
-    header_up X-Forwarded-For {remote_host}
-  }
-}
-```
-
-在 Caddy/Nginx 反向代理后运行时，给 `swanote` 容器设置 `CLIPBOARD_TRUST_PROXY=1`，确保限流与 WebSocket 局域网分组按真实客户端 IP 生效。
-
----
-
-## 本地开发与迁移
-
-### 环境要求
-- **Go** `>= 1.24`（当前开发环境 `go1.27.5`，无需 CGO / GCC）
-- **Node.js** `>= 20` 与 **npm**（当前开发环境 `v26.14.0` / `11.21.3`）
-- 无需 Python 或额外图像处理工具（`logo-intro-{light,dark}.gif` 已随仓库存放在 `frontend/public/brand/`）。
-
-### 启动开发环境
-
-终端 1 — 后端（默认监听 `127.0.0.1:8080`）：
-```bash
-cd backend
-go run ./cmd/server
-```
-
-终端 2 — 前端（默认监听 `0.0.0.0:5173`，自动代理 `/api` 与 WebSocket 到 `127.0.0.1:8080`）：
-```bash
-cd frontend
-npm ci
-npm run dev
-```
-
-访问 `http://localhost:5173/`。局域网多设备联调只需放行宿主机 TCP `5173` 端口并访问 `http://<局域网IP>:5173`（普通 HTTP 局域网 IP 受浏览器安全策略限制，不支持自动读取剪贴板，但手动粘贴、分享码同步和 WebRTC P2P 文件直传均正常）。
-
-### 迁移到其他机器
-打包/同步时排除以下目录：
-- `frontend/node_modules/`
-- `frontend/dist/`
-- `backend/bin/`
-- `backend/data/`
-
-```bash
-tar -czf swanote-dev.tar.gz \
-  --exclude='swanote/frontend/node_modules' \
-  --exclude='swanote/frontend/dist' \
-  --exclude='swanote/backend/bin' \
-  --exclude='swanote/backend/data' \
-  swanote
-```
-
----
-
 ## 环境变量配置
 
 | 变量名 | 默认值 | 说明 |
@@ -265,6 +316,38 @@ tar -czf swanote-dev.tar.gz \
 | `POST` | `/api/rooms/{code}/items/{itemId}/access` | 访问受限/计次文本条目（原子扣减） |
 | `GET` | `/api/rooms/{code}/items/{itemId}/download` | 下载文件条目（强制附件与安全头） |
 | `DELETE` | `/api/rooms/{code}/items/{itemId}` | 删除单条/单文件条目 |
+
+---
+
+## 本地开发与迁移
+
+### 环境要求
+- **Go** `>= 1.24`（当前开发环境 `go1.27.5`，无需 CGO / GCC）
+- **Node.js** `>= 20` 与 **npm**（当前开发环境 `v26.14.0` / `11.21.3`）
+
+### 启动开发环境
+
+终端 1 — 后端（`127.0.0.1:8080`）：
+```bash
+cd backend && go run ./cmd/server
+```
+
+终端 2 — 前端（`0.0.0.0:5173`，代理 `/api` 与 `/api/ws` 至 `127.0.0.1:8080`）：
+```bash
+cd frontend && npm ci && npm run dev
+```
+
+访问 `http://localhost:5173/`。
+
+### 迁移到其他机器
+```bash
+tar -czf swanote-dev.tar.gz \
+  --exclude='swanote/frontend/node_modules' \
+  --exclude='swanote/frontend/dist' \
+  --exclude='swanote/backend/bin' \
+  --exclude='swanote/backend/data' \
+  swanote
+```
 
 ---
 
