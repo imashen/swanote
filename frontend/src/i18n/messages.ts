@@ -5,6 +5,8 @@ export interface Messages {
   toastClose: string;
   splashConnecting: string;
   brandHomeAria: string;
+  githubAria: string;
+  githubTitle: string;
   langSwitchLabel: string;
   langSwitchAria: string;
   langSwitchTitle: string;
@@ -263,6 +265,8 @@ export const MESSAGES: Record<Lang, Messages> = {
     toastClose: '点击关闭',
     splashConnecting: '正在连接工作台…',
     brandHomeAria: 'Swanote 首页',
+    githubAria: '打开 GitHub 仓库',
+    githubTitle: 'GitHub · imashen/swanote',
     langSwitchLabel: 'EN',
     langSwitchAria: '切换为英文',
     langSwitchTitle: 'Switch to English',
@@ -515,6 +519,8 @@ export const MESSAGES: Record<Lang, Messages> = {
     toastClose: 'Click to dismiss',
     splashConnecting: 'Connecting workspace…',
     brandHomeAria: 'Swanote Home',
+    githubAria: 'Open GitHub repository',
+    githubTitle: 'GitHub · imashen/swanote',
     langSwitchLabel: '中',
     langSwitchAria: 'Switch to Chinese',
     langSwitchTitle: '切换为中文',

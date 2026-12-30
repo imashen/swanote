@@ -568,10 +568,21 @@ textarea {
   font-size: 0.74rem;
 }
 
-.art-theme-btn {
+.art-theme-btn,
+.art-icon-pill {
   width: 34px;
   height: 34px;
   padding: 0;
+  text-decoration: none;
+}
+
+.art-icon-pill svg {
+  display: block;
+  transition: transform 220ms var(--ease-out-expo);
+}
+
+.art-icon-pill:hover svg {
+  transform: scale(1.08);
 }
 
 .art-lang-btn {
@@ -2420,15 +2431,20 @@ textarea {
     min-height: 58px;
   }
   .brand-logo {
-    height: 28px;
+    height: 26px;
   }
-  .art-theme-btn {
-    width: 36px;
-    height: 36px;
+  .art-header-actions {
+    gap: 6px;
+  }
+  .art-theme-btn,
+  .art-icon-pill {
+    width: 32px;
+    height: 32px;
   }
   .art-lang-btn {
-    height: 36px;
-    min-width: 38px;
+    height: 32px;
+    min-width: 34px;
+    padding: 0 8px;
   }
   .art-control-dock {
     flex-direction: column;
