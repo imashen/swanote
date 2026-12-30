@@ -22,14 +22,47 @@ Styled with the **Swanote · Folio Tide** brand palette (Paper `#F7F6EE` light /
 ### LAN Direct Drop (WebRTC P2P Radar)
 ![Swanote LAN Direct Drop showing live peer discovery radar](docs/screenshots/lan-drop.png)
 
-## Inspiration & Credits
+---
 
-- **[SnapDrop](https://github.com/SnapDrop/snapdrop)** — inspiration for automatic local device discovery and full-speed WebRTC P2P file transfers.
-- **[copied.online](https://copied.online/)** — inspiration for ephemeral share-code web clipboards.
+## Key Features
+
+### 1. Share Code Mode (Temporary Web Clipboard)
+- Automatically generates an unambiguous **8-character share code** on load (excluding `0/O/1/I`) with an inline **QR code** and `/c/:code` link.
+- **Auto-release when empty**: unused share codes release automatically when leaving, rotating, or after **3 minutes** of inactivity.
+- **15-minute auto-expiration**: countdown begins once content is stored; expired rooms return `404` immediately and a background job (`30s` interval) purges SQLite records and files from disk.
+- **Instant manual burn**: two-step confirmation inside the QR card header destroys the entire room; individual items can also be deleted.
+- **Limits & content types**: text ≤ `512 KB`, single file ≤ `10 MB`, room total ≤ `50 MB` (hover circular progress ring beside the file picker). Supports plain text, safe clickable `http(s)` links, clipboard image paste, drag-and-drop, and `3s` multi-device polling (paused when tab is hidden).
+
+### 2. Room-Level & Per-Item Fine-Grained Permissions
+Integrated inside `SHARE CODE WORKSPACE`:
+- **Room settings (owner only)**:
+  - `write_mode`: `collaborative` (anyone can add) / `owner_only`
+  - `delete_mode`: `owner_only` / `anyone`
+  - Optional bcrypt room access password
+- **Per-item controls**:
+  - Delete policy override: `inherit` / `owner_only` / `anyone`
+  - Atomic access/download limit (including **burn-after-read**)
+  - Independent bcrypt item password
+  - Pin to top
+
+### 3. LAN Direct Drop Mode (Mutually Exclusive with Share Code)
+- Switching between **Share Code** and **LAN Drop** cleanly separates both workflows (no share code / QR clutter and no 50 MB size cap in LAN mode).
+- Automatic same-network device discovery over WebSocket (`/api/ws`) with a smooth Bézier green radar beacon and `(You)` self card in `LAN RADAR`.
+- **Serialized multi-file WebRTC P2P transfer** (queued per peer so concurrent files never interleave on the DataChannel).
+- Optional browser Clipboard API auto-sync across nearby devices (requires `localhost` or `https://` secure context).
+
+### 4. Brand Motion, Bilingual UI & Polish
+- **Bilingual (`zh` / `en`)**: zero-dependency strongly typed dictionary (`frontend/src/i18n/messages.ts`) with one-click toggle persisted in `localStorage` (`swanote_clip_lang`). Switching language never drops the WebSocket connection.
+- **Light / Dark Themes (Paper / Night Tide)**: persisted in `localStorage` (`swanote_clip_theme`), featuring a soft low-glare mist QR code (`#9EBBC0` / `#0B1E2B`) in dark mode.
+- **UX polish**: centered brand masthead with GitHub link, high-DPI QR zoom & PNG download, safe raster image preview lightbox (excludes SVG), long-text auto-fold, file-type icons, global `Ctrl+V` paste & `Esc` shortcuts, smooth toast exits, and wrong-password shake feedback.
+- Unified `cubic-bezier(0.22, 1, 0.36, 1)` motion curve, `scrollbar-gutter: stable`, and slim theme-matched scrollbars.
+- **Animated splash intro**: zero-flash `#pre-splash` bootstrap plays the official play-once animated Swanote logo GIFs (`logo-intro-{light,dark}.gif`), then docks a transparent vector SVG into the centered masthead via Web Animations API (honors `prefers-reduced-motion: reduce`).
 
 ---
 
-## Release Channels (GHCR Multi-Arch Images)
+## Deployment Guide
+
+### Release Channels (GHCR Multi-Arch Images)
 
 Pre-built images for **`linux/amd64`** and **`linux/arm64`** are published automatically to GitHub Container Registry via [`.github/workflows/docker-publish.yml`](.github/workflows/docker-publish.yml):
 
@@ -42,10 +75,6 @@ Pre-built images for **`linux/amd64`** and **`linux/arm64`** are published autom
 - **Nightly** (tracks `main` continuously): `ghcr.io/imashen/swanote:nightly`.
 
 > First-time GHCR note: GitHub sets newly created packages to **Private** by default. Toggle `Packages → swanote → Package settings → Visibility` to **Public** once so anyone can pull without logging in.
-
----
-
-## Deployment Guide
 
 ### Option 1 — Docker Compose + Caddy Automatic HTTPS (Recommended)
 
@@ -185,42 +214,6 @@ SITE_URL=https://swanote.com \
 
 ---
 
-## Key Features
-
-### 1. Share Code Mode (Temporary Web Clipboard)
-- Automatically generates an unambiguous **8-character share code** on load (excluding `0/O/1/I`) with an inline **QR code** and `/c/:code` link.
-- **Auto-release when empty**: unused share codes release automatically when leaving, rotating, or after **3 minutes** of inactivity.
-- **15-minute auto-expiration**: countdown begins once content is stored; expired rooms return `404` immediately and a background job (`30s` interval) purges SQLite records and files from disk.
-- **Instant manual burn**: two-step confirmation inside the QR card header destroys the entire room; individual items can also be deleted.
-- **Limits & content types**: text ≤ `512 KB`, single file ≤ `10 MB`, room total ≤ `50 MB` (hover circular progress ring beside the file picker). Supports plain text, safe clickable `http(s)` links, clipboard image paste, drag-and-drop, and `3s` multi-device polling (paused when tab is hidden).
-
-### 2. Room-Level & Per-Item Fine-Grained Permissions
-Integrated inside `SHARE CODE WORKSPACE`:
-- **Room settings (owner only)**:
-  - `write_mode`: `collaborative` (anyone can add) / `owner_only`
-  - `delete_mode`: `owner_only` / `anyone`
-  - Optional bcrypt room access password
-- **Per-item controls**:
-  - Delete policy override: `inherit` / `owner_only` / `anyone`
-  - Atomic access/download limit (including **burn-after-read**)
-  - Independent bcrypt item password
-  - Pin to top
-
-### 3. LAN Direct Drop Mode (Mutually Exclusive with Share Code)
-- Switching between **Share Code** and **LAN Drop** cleanly separates both workflows (no share code / QR clutter and no 50 MB size cap in LAN mode).
-- Automatic same-network device discovery over WebSocket (`/api/ws`) with a smooth Bézier green radar beacon and `(You)` self card in `LAN RADAR`.
-- **Serialized multi-file WebRTC P2P transfer** (queued per peer so concurrent files never interleave on the DataChannel).
-- Optional browser Clipboard API auto-sync across nearby devices (requires `localhost` or `https://` secure context).
-
-### 4. Brand Motion, Bilingual UI & Polish
-- **Bilingual (`zh` / `en`)**: zero-dependency strongly typed dictionary (`frontend/src/i18n/messages.ts`) with one-click toggle persisted in `localStorage` (`swanote_clip_lang`). Switching language never drops the WebSocket connection.
-- **Light / Dark Themes (Paper / Night Tide)**: persisted in `localStorage` (`swanote_clip_theme`), featuring a soft low-glare mist QR code (`#9EBBC0` / `#0B1E2B`) in dark mode.
-- **UX polish**: centered brand masthead with GitHub link, high-DPI QR zoom & PNG download, safe raster image preview lightbox (excludes SVG), long-text auto-fold, file-type icons, global `Ctrl+V` paste & `Esc` shortcuts, smooth toast exits, and wrong-password shake feedback.
-- Unified `cubic-bezier(0.22, 1, 0.36, 1)` motion curve, `scrollbar-gutter: stable`, and slim theme-matched scrollbars.
-- **Animated splash intro**: zero-flash `#pre-splash` bootstrap plays the official play-once animated Swanote logo GIFs (`logo-intro-{light,dark}.gif`), then docks a transparent vector SVG into the centered masthead via Web Animations API (honors `prefers-reduced-motion: reduce`).
-
----
-
 ## Security
 
 - **SQL injection defense**: every SQLite query uses `?` parameterized placeholders; share codes strictly match `^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{8}$`.
@@ -228,6 +221,39 @@ Integrated inside `SHARE CODE WORKSPACE`:
 - **Path traversal & XSS defense**: uploads are stored under random hex IDs checked with `SafeJoinUnder`; original filenames are sanitized. Downloads enforce `Content-Type: application/octet-stream`, `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, and `Cache-Control: no-store`. React renders text safely with `rel="noopener noreferrer"` on `http(s)` links.
 - **Rate limiting, CSWSH & DoS defense**: per-IP token buckets with temporary `429` bans after repeated `404` probes, `http.MaxBytesReader` body caps, and shared `security.IsAllowedOrigin` validation for CORS & WebSocket handshakes.
 - **Path-aware CSP**: `/api/` enforces strict `default-src 'none'; frame-ancestors 'none'` + `no-store`; SPA routes use a tight self-hosted policy.
+
+---
+
+## Environment Variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `CLIPBOARD_ADDR` | `127.0.0.1:8080` | HTTP / WebSocket bind address (`0.0.0.0:8080` in Docker) |
+| `CLIPBOARD_DATA_DIR` | `./data` | Data directory for `clipboard.db` and `uploads/` (`/data` in Docker) |
+| `CLIPBOARD_STATIC_DIR` | *(empty)* | Built frontend directory (e.g. `/app/static`); omit for API-only mode |
+| `SITE_URL` | *(empty)* | Public URL (e.g. `https://swanote.com`, also accepts `CLIPBOARD_SITE_URL`) used for QR codes, share links, window bar display, and CORS/WebSocket allowlist |
+| `CLIPBOARD_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Additional comma-separated allowed origins (same-origin, `localhost`, and private/CGNAT LAN origins are automatically allowed) |
+| `CLIPBOARD_TRUST_PROXY` | `0` | Set to `1` behind a trusted reverse proxy to read client IP from `X-Forwarded-For` |
+
+---
+
+## API Endpoints
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/health` | Health check |
+| `GET` | `/api/network` | Local LAN IPs and configured `site_url` |
+| `GET` | `/api/ws` | LAN discovery & WebRTC signaling WebSocket |
+| `POST` | `/api/rooms` | Create a temporary share-code room |
+| `GET` | `/api/rooms/{code}` | Fetch room metadata and items |
+| `PATCH` | `/api/rooms/{code}` | Update room permissions or password |
+| `DELETE` | `/api/rooms/{code}` | Immediately burn a room |
+| `POST` | `/api/rooms/{code}/release` | Release an empty room |
+| `POST` | `/api/rooms/{code}/items` | Add text or upload a file |
+| `PATCH` | `/api/rooms/{code}/items/{itemId}` | Update per-item fine-grained permissions |
+| `POST` | `/api/rooms/{code}/items/{itemId}/access` | Unlock/access protected or counted text item |
+| `GET` | `/api/rooms/{code}/items/{itemId}/download` | Download file attachment securely |
+| `DELETE` | `/api/rooms/{code}/items/{itemId}` | Delete a single item |
 
 ---
 
@@ -286,39 +312,6 @@ Integrated inside `SHARE CODE WORKSPACE`:
 
 ---
 
-## Environment Variables
-
-| Variable | Default | Description |
-| --- | --- | --- |
-| `CLIPBOARD_ADDR` | `127.0.0.1:8080` | HTTP / WebSocket bind address (`0.0.0.0:8080` in Docker) |
-| `CLIPBOARD_DATA_DIR` | `./data` | Data directory for `clipboard.db` and `uploads/` (`/data` in Docker) |
-| `CLIPBOARD_STATIC_DIR` | *(empty)* | Built frontend directory (e.g. `/app/static`); omit for API-only mode |
-| `SITE_URL` | *(empty)* | Public URL (e.g. `https://swanote.com`, also accepts `CLIPBOARD_SITE_URL`) used for QR codes, share links, window bar display, and CORS/WebSocket allowlist |
-| `CLIPBOARD_CORS_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Additional comma-separated allowed origins (same-origin, `localhost`, and private/CGNAT LAN origins are automatically allowed) |
-| `CLIPBOARD_TRUST_PROXY` | `0` | Set to `1` behind a trusted reverse proxy to read client IP from `X-Forwarded-For` |
-
----
-
-## API Endpoints
-
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/api/health` | Health check |
-| `GET` | `/api/network` | Local LAN IPs and configured `site_url` |
-| `GET` | `/api/ws` | LAN discovery & WebRTC signaling WebSocket |
-| `POST` | `/api/rooms` | Create a temporary share-code room |
-| `GET` | `/api/rooms/{code}` | Fetch room metadata and items |
-| `PATCH` | `/api/rooms/{code}` | Update room permissions or password |
-| `DELETE` | `/api/rooms/{code}` | Immediately burn a room |
-| `POST` | `/api/rooms/{code}/release` | Release an empty room |
-| `POST` | `/api/rooms/{code}/items` | Add text or upload a file |
-| `PATCH` | `/api/rooms/{code}/items/{itemId}` | Update per-item fine-grained permissions |
-| `POST` | `/api/rooms/{code}/items/{itemId}/access` | Unlock/access protected or counted text item |
-| `GET` | `/api/rooms/{code}/items/{itemId}/download` | Download file attachment securely |
-| `DELETE` | `/api/rooms/{code}/items/{itemId}` | Delete a single item |
-
----
-
 ## Local Development & Migration
 
 ### Requirements
@@ -374,6 +367,13 @@ cd frontend && npm run build
 # Health check
 curl http://127.0.0.1:8080/api/health
 ```
+
+---
+
+## Inspiration & Credits
+
+- **[SnapDrop](https://github.com/SnapDrop/snapdrop)** — inspiration for automatic local device discovery and full-speed WebRTC P2P file transfers.
+- **[copied.online](https://copied.online/)** — inspiration for ephemeral share-code web clipboards.
 
 ## License
 
