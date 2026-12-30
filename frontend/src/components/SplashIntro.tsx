@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Theme } from '../App';
 import { MESSAGES, type Lang } from '../i18n/messages';
 
@@ -12,8 +12,8 @@ interface SplashIntroProps {
 }
 
 const MIN_PLAY_MS = 1060;
-const GIF_LOAD_FALLBACK_MS = 250;
-const SLOW_HINT_MS = 1500;
+const GIF_LOAD_FALLBACK_MS = 800;
+const SLOW_HINT_MS = 1800;
 const MAX_WAIT_MS = 4500;
 const REDUCED_MAX_WAIT_MS = 900;
 const DOCK_DURATION_MS = 640;
@@ -23,12 +23,10 @@ const EASE_OUT_EXPO = 'cubic-bezier(0.22, 1, 0.36, 1)';
 export function SplashIntro({ theme, lang, ready, onPhaseChange }: SplashIntroProps) {
   const [phase, setPhase] = useState<SplashPhase>('playing');
   const [mounted, setMounted] = useState(true);
-  const [gifLoaded, setGifLoaded] = useState(false);
   const [gifFailed, setGifFailed] = useState(false);
   const [minElapsed, setMinElapsed] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [showSlowHint, setShowSlowHint] = useState(false);
-  const [runId] = useState(() => Date.now());
   const [reducedMotion] = useState(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return false;
     return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -36,10 +34,25 @@ export function SplashIntro({ theme, lang, ready, onPhaseChange }: SplashIntroPr
 
   const logoRef = useRef<HTMLDivElement | null>(null);
   const backdropRef = useRef<HTMLDivElement | null>(null);
+  const gifImgRef = useRef<HTMLImageElement | null>(null);
   const dockingStartedRef = useRef(false);
   const minStartedRef = useRef(false);
+  const playTimerRef = useRef<number | null>(null);
+  const fallbackTimerRef = useRef<number | null>(null);
   const onPhaseChangeRef = useRef(onPhaseChange);
   onPhaseChangeRef.current = onPhaseChange;
+
+  const beginMinPlayback = useCallback(() => {
+    if (minStartedRef.current) return;
+    minStartedRef.current = true;
+    if (fallbackTimerRef.current !== null) {
+      window.clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+    playTimerRef.current = window.setTimeout(() => {
+      setMinElapsed(true);
+    }, MIN_PLAY_MS);
+  }, []);
 
   // Hand off from HTML #pre-splash to React overlay with zero frame gap
   useLayoutEffect(() => {
@@ -49,46 +62,41 @@ export function SplashIntro({ theme, lang, ready, onPhaseChange }: SplashIntroPr
     }
   }, []);
 
-  // Global hint & safety timeout timers
+  // Single mount-only timer lifecycle: never cancelled by late GIF onLoad
   useEffect(() => {
     if (reducedMotion) {
+      minStartedRef.current = true;
       setMinElapsed(true);
       const maxTimer = window.setTimeout(() => setTimedOut(true), REDUCED_MAX_WAIT_MS);
       return () => window.clearTimeout(maxTimer);
     }
 
+    if (gifImgRef.current?.complete) {
+      beginMinPlayback();
+    } else {
+      fallbackTimerRef.current = window.setTimeout(beginMinPlayback, GIF_LOAD_FALLBACK_MS);
+    }
+
     const hintTimer = window.setTimeout(() => setShowSlowHint(true), SLOW_HINT_MS);
-    const maxTimer = window.setTimeout(() => setTimedOut(true), MAX_WAIT_MS);
+    // Unconditional safety valve: guarantees splash never stays stuck
+    const maxTimer = window.setTimeout(() => {
+      setMinElapsed(true);
+      setTimedOut(true);
+    }, MAX_WAIT_MS);
+
     return () => {
+      if (playTimerRef.current !== null) {
+        window.clearTimeout(playTimerRef.current);
+        playTimerRef.current = null;
+      }
+      if (fallbackTimerRef.current !== null) {
+        window.clearTimeout(fallbackTimerRef.current);
+        fallbackTimerRef.current = null;
+      }
       window.clearTimeout(hintTimer);
       window.clearTimeout(maxTimer);
     };
-  }, [reducedMotion]);
-
-  // Start minimum playback countdown cleanly once GIF is loaded (or fallback/error)
-  useEffect(() => {
-    if (reducedMotion || minStartedRef.current) return;
-
-    let playTimer = 0;
-    let fallbackTimer = 0;
-
-    const startMinTimer = () => {
-      if (minStartedRef.current) return;
-      minStartedRef.current = true;
-      playTimer = window.setTimeout(() => setMinElapsed(true), MIN_PLAY_MS);
-    };
-
-    if (gifLoaded || gifFailed) {
-      startMinTimer();
-    } else {
-      fallbackTimer = window.setTimeout(startMinTimer, GIF_LOAD_FALLBACK_MS);
-    }
-
-    return () => {
-      window.clearTimeout(playTimer);
-      window.clearTimeout(fallbackTimer);
-    };
-  }, [gifLoaded, gifFailed, reducedMotion]);
+  }, [reducedMotion, beginMinPlayback]);
 
   // Step 1: enter docking phase once both minimum playback and workspace ready state finish
   useEffect(() => {
@@ -184,7 +192,7 @@ export function SplashIntro({ theme, lang, ready, onPhaseChange }: SplashIntroPr
 
   if (!mounted) return null;
 
-  const gifSrc = `/brand/logo-intro-${theme}.gif?v=${runId}`;
+  const gifSrc = `/brand/logo-intro-${theme}.gif`;
   const svgSrc = `/brand/logo-horizontal-${theme}.svg`;
   const isDocking = phase === 'docking' || phase === 'done';
 
@@ -198,12 +206,16 @@ export function SplashIntro({ theme, lang, ready, onPhaseChange }: SplashIntroPr
         <div ref={logoRef} className="splash-logo-frame">
           {!gifFailed && (
             <img
+              ref={gifImgRef}
               src={gifSrc}
               alt=""
               className="splash-logo-gif"
               decoding="sync"
-              onLoad={() => setGifLoaded(true)}
-              onError={() => setGifFailed(true)}
+              onLoad={beginMinPlayback}
+              onError={() => {
+                setGifFailed(true);
+                beginMinPlayback();
+              }}
             />
           )}
           <img
