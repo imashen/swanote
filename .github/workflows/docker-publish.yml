@@ -21,8 +21,8 @@ on:
           - stable
 
 concurrency:
-  group: docker-publish-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+  group: docker-publish-${{ github.workflow }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
